@@ -1,4 +1,4 @@
-# Tailscale for fnOS(飞牛 NAS Tailscale 客户端)
+# Tailscale for fnOS(飞牛OS Tailscale 客户端)
 
 <p align="center">
   <img src="packaging/ICON_256.PNG" width="96" alt="Tailscale for fnOS 图标">
@@ -12,7 +12,7 @@
  
 **简体中文** | [English](README_EN.md)
  
-**Tailscale for fnOS 是面向飞牛 fnOS(飞牛 NAS)的社区版原生 Tailscale 客户端。**
+**Tailscale for fnOS 是面向飞牛OS(fnOS)的社区版原生 Tailscale 客户端。**
 以 FPK 安装包形式在应用中心手动安装，直接在 NAS 上运行官方 Tailscale 二进制，**无需 Docker、无需 SSH 敲命令**，并提供独立的中文 Web 管理界面，用于登录、设备管理、出口节点(Exit Node)和更新检查。支持 x86-64 与 ARM64。
 
 > [!IMPORTANT]
