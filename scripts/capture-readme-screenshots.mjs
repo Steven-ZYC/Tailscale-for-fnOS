@@ -111,8 +111,10 @@ try {
     { name: "exit-node-en", view: "settings", settings: "network" }
   ]);
   await capture(browser, "zh-Hant", [
+    { name: "overview-zh-hant", view: "overview" },
     { name: "devices-zh-hant", view: "devices" },
-    { name: "language-settings-zh-hant", view: "settings", settings: "appearance" }
+    { name: "language-settings-zh-hant", view: "settings", settings: "appearance" },
+    { name: "exit-node-zh-hant", view: "settings", settings: "network" }
   ]);
 } finally {
   await browser.close();
