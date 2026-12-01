@@ -8,7 +8,7 @@
 ![Platform](https://img.shields.io/badge/fnOS-x86--64%20%7C%20ARM64-blue)
 [![Stars](https://img.shields.io/github/stars/Steven-ZYC/Tailscale-for-fnOS?style=social)](https://github.com/Steven-ZYC/Tailscale-for-fnOS)
  
-[简体中文](README.md) | **English**
+[简体中文](README.md) | [繁體中文](README_zh_hant.md) | **English**
  
 **Tailscale for fnOS is a community-built, native Tailscale client for fnOS (Feiniu / 飞牛 NAS).**
 It installs as an `.fpk` package through the fnOS App Center, runs the official Tailscale binaries directly on the NAS with **no Docker and no SSH setup**, and adds a multilingual web UI for sign-in, device management, Exit Node and update checks. It supports x86-64 and ARM64.

@@ -10,7 +10,7 @@
 ![Platform](https://img.shields.io/badge/fnOS-x86--64%20%7C%20ARM64-blue)
 [![Stars](https://img.shields.io/github/stars/Steven-ZYC/Tailscale-for-fnOS?style=social)](https://github.com/Steven-ZYC/Tailscale-for-fnOS)
  
-**简体中文** | [English](README_EN.md)
+**简体中文** | [繁體中文](README_zh_hant.md) | [English](README_EN.md)
  
 **Tailscale for fnOS 是面向飞牛OS(fnOS)的社区版原生 Tailscale 客户端。**
 以 FPK 安装包形式在应用中心手动安装，直接在 NAS 上运行官方 Tailscale 二进制，**无需 Docker、无需 SSH 敲命令**，并提供独立的多语言 Web 管理界面，用于登录、设备管理、出口节点(Exit Node)和更新检查。支持 x86-64 与 ARM64。
