@@ -63,9 +63,19 @@
 | 覆盖升级 | 手动安装新 FPK 覆盖升级,保留节点身份 |
 | 架构支持 | x86-64、ARM64(不支持 32 位 ARM) |
  
+### 界面截图
+
+繁体中文设备列表展示已连接的 macOS、iOS、Windows、Debian 和 Ubuntu 设备，也包含一台离线的 Android 设备。
+
+![繁体中文设备列表，显示 macOS、iOS、Windows、Debian、Ubuntu 和 Android](assets/screenshots/devices-zh-hant.png)
+
+在「设置 → 显示 → 语言」中切换界面语言。
+
+![繁体中文显示设置中的语言菜单](assets/screenshots/language-settings-zh-hant.png)
+
 ![出口节点设置与状态检查](assets/screenshots/exit-node.png)
- 
-<sub>截图来自 v0.8.1,数据为模拟数据。</sub>
+
+<sub>截图由 GitHub Actions 渲染实际界面，使用模拟 Tailnet 数据。</sub>
  
 ## 与其他在飞牛 NAS 上运行 Tailscale 的方式有何不同
  

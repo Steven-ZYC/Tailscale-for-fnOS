@@ -19,7 +19,7 @@ It installs as an `.fpk` package through the fnOS App Center, runs the official 
 >  - Make sure **no other Tailscale installation is running** on the system.
 >  - If another `tailscaled` process or a `tailscale0` interface exists, this application will refuse to start to avoid conflicts.
 
-![Network overview](assets/screenshots/overview.png)
+![English network overview](assets/screenshots/overview-en.png)
  
 > **Note:** This is an independent community project and is not affiliated with Tailscale Inc. or fnOS. The current public build is still a **test build**; please read the [limits](#update-rules-and-limits) before using it. Make sure no other Tailscale instance is running on the NAS before you install.
  
@@ -61,9 +61,19 @@ It installs as an `.fpk` package through the fnOS App Center, runs the official 
 | Override upgrade | Install a newer FPK over the old one; node identity is kept |
 | Architectures | x86-64 and ARM64 (no 32-bit ARM) |
  
-![Exit Node settings and status check](assets/screenshots/exit-node.png)
- 
-<sub>Screenshots are from v0.8.1 and use simulated data.</sub>
+### Screenshots
+
+The Traditional Chinese device list shows connected macOS, iOS, Windows, Debian, and Ubuntu devices, plus an offline Android device.
+
+![Traditional Chinese device list showing macOS, iOS, Windows, Debian, Ubuntu, and Android](assets/screenshots/devices-zh-hant.png)
+
+Change the interface language under **Settings → Display → Language**.
+
+![Language picker in the Traditional Chinese Display settings](assets/screenshots/language-settings-zh-hant.png)
+
+![English exit node settings and diagnostics](assets/screenshots/exit-node-en.png)
+
+<sub>GitHub Actions captures the actual web interface using simulated Tailnet data.</sub>
  
 ## How it differs from other ways to run Tailscale on fnOS
  
