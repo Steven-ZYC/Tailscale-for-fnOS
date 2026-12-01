@@ -59,9 +59,6 @@ func deviceFromPeer(id string, peer *tailscalePeer, self, connected bool) Device
 	if name == "" {
 		name = strings.TrimSuffix(strings.TrimSpace(peer.DNSName), ".")
 	}
-	if name == "" {
-		name = "未命名设备"
-	}
 	connection := "idle"
 	if peer.CurAddr != "" {
 		connection = "direct"

@@ -120,6 +120,9 @@ func (s *Server) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 	if strings.HasPrefix(request.URL.Path, "/api/") || request.URL.Path == "/" {
 		writer.Header().Set("Cache-Control", "no-store")
 	}
+	if strings.HasPrefix(request.URL.Path, "/api/") {
+		request = request.WithContext(withLocale(request.Context(), request.URL.Query().Get("lang")))
+	}
 	s.mux.ServeHTTP(writer, request)
 }
 
@@ -194,9 +197,9 @@ func (s *Server) readStatus(ctx context.Context) (statusResponse, error) {
 	var raw tailscaleStatus
 	if err := json.Unmarshal(result.Stdout, &raw); err != nil {
 		if runErr != nil {
-			return statusResponse{}, fmt.Errorf("%s", commandMessage(result, runErr))
+			return statusResponse{}, fmt.Errorf("%s", commandMessage(ctx, result, runErr))
 		}
-		return statusResponse{}, fmt.Errorf("无法解析 Tailscale 状态：%w", err)
+		return statusResponse{}, fmt.Errorf(localize(ctx, msgStatusParse), err)
 	}
 
 	connected := raw.BackendState == "Running"
@@ -314,7 +317,7 @@ func (s *Server) runInteractiveUp(parent context.Context) (string, error) {
 		}
 	}
 	if runErr != nil && loginURL == "" {
-		return "", errors.New(commandMessage(result, runErr))
+		return "", errors.New(commandMessage(ctx, result, runErr))
 	}
 	return loginURL, nil
 }
@@ -331,16 +334,16 @@ func (s *Server) handleAuthKeyLogin(writer http.ResponseWriter, request *http.Re
 	}
 	key := strings.TrimSpace(input.AuthKey)
 	if !strings.HasPrefix(key, "tskey-auth-") || len(key) < 24 || len(key) > 512 || strings.ContainsAny(key, "\r\n\x00") {
-		writeError(writer, http.StatusBadRequest, "invalid_auth_key", "请输入有效的 Tailscale Auth Key（以 tskey-auth- 开头）")
+		writeError(writer, http.StatusBadRequest, "invalid_auth_key", localize(request.Context(), msgInvalidAuthKey))
 		return
 	}
 	if err := os.MkdirAll(s.config.TempDir, 0700); err != nil {
-		writeError(writer, http.StatusInternalServerError, "temp_unavailable", "无法创建安全的临时目录")
+		writeError(writer, http.StatusInternalServerError, "temp_unavailable", localize(request.Context(), msgCreateTempDirectory))
 		return
 	}
 	keyFile, err := os.CreateTemp(s.config.TempDir, ".auth-key-")
 	if err != nil {
-		writeError(writer, http.StatusInternalServerError, "temp_unavailable", "无法创建安全的密钥文件")
+		writeError(writer, http.StatusInternalServerError, "temp_unavailable", localize(request.Context(), msgCreateKeyFile))
 		return
 	}
 	keyPath := keyFile.Name()
@@ -348,11 +351,11 @@ func (s *Server) handleAuthKeyLogin(writer http.ResponseWriter, request *http.Re
 	_ = keyFile.Chmod(0600)
 	if _, err := keyFile.WriteString(key); err != nil {
 		_ = keyFile.Close()
-		writeError(writer, http.StatusInternalServerError, "temp_unavailable", "无法写入安全的密钥文件")
+		writeError(writer, http.StatusInternalServerError, "temp_unavailable", localize(request.Context(), msgWriteKeyFile))
 		return
 	}
 	if err := keyFile.Close(); err != nil {
-		writeError(writer, http.StatusInternalServerError, "temp_unavailable", "无法保存安全的密钥文件")
+		writeError(writer, http.StatusInternalServerError, "temp_unavailable", localize(request.Context(), msgSaveKeyFile))
 		return
 	}
 
@@ -360,7 +363,7 @@ func (s *Server) handleAuthKeyLogin(writer http.ResponseWriter, request *http.Re
 	defer cancel()
 	result, runErr := s.runner.Run(ctx, "up", "--auth-key=file:"+keyPath, "--timeout=20s")
 	if runErr != nil {
-		writeError(writer, http.StatusBadGateway, "login_failed", commandMessage(result, runErr))
+		writeError(writer, http.StatusBadGateway, "login_failed", commandMessage(ctx, result, runErr))
 		return
 	}
 	writeData(writer, http.StatusOK, map[string]bool{"connected": true})
@@ -374,7 +377,7 @@ func (s *Server) handleDown(writer http.ResponseWriter, request *http.Request) {
 	defer cancel()
 	result, err := s.runner.Run(ctx, "down", "--accept-risk=lose-ssh")
 	if err != nil {
-		writeError(writer, http.StatusBadGateway, "down_failed", commandMessage(result, err))
+		writeError(writer, http.StatusBadGateway, "down_failed", commandMessage(ctx, result, err))
 		return
 	}
 	writeData(writer, http.StatusOK, map[string]bool{"connected": false})
@@ -388,7 +391,7 @@ func (s *Server) handleLogout(writer http.ResponseWriter, request *http.Request)
 	defer cancel()
 	result, err := s.runner.Run(ctx, "logout")
 	if err != nil {
-		writeError(writer, http.StatusBadGateway, "logout_failed", commandMessage(result, err))
+		writeError(writer, http.StatusBadGateway, "logout_failed", commandMessage(ctx, result, err))
 		return
 	}
 	writeData(writer, http.StatusOK, map[string]bool{"logged_in": false})
@@ -406,14 +409,14 @@ func (s *Server) handleHostname(writer http.ResponseWriter, request *http.Reques
 	}
 	hostname := strings.TrimSpace(input.Hostname)
 	if !hostnamePattern.MatchString(hostname) {
-		writeError(writer, http.StatusBadRequest, "invalid_hostname", "设备名称需为 1–63 位英文字母、数字或连字符，且不能以连字符开头或结尾")
+		writeError(writer, http.StatusBadRequest, "invalid_hostname", localize(request.Context(), msgInvalidHostname))
 		return
 	}
 	ctx, cancel := context.WithTimeout(request.Context(), 8*time.Second)
 	defer cancel()
 	result, err := s.runner.Run(ctx, "set", "--hostname="+hostname)
 	if err != nil {
-		writeError(writer, http.StatusBadGateway, "hostname_failed", commandMessage(result, err))
+		writeError(writer, http.StatusBadGateway, "hostname_failed", commandMessage(ctx, result, err))
 		return
 	}
 	writeData(writer, http.StatusOK, map[string]string{"hostname": hostname})
@@ -430,7 +433,7 @@ func (s *Server) handleExitNode(writer http.ResponseWriter, request *http.Reques
 		return
 	}
 	if input.Enabled == nil {
-		writeError(writer, http.StatusBadRequest, "invalid_request", "缺少 enabled 参数")
+		writeError(writer, http.StatusBadRequest, "invalid_request", localize(request.Context(), msgMissingEnabled))
 		return
 	}
 	ctx, cancel := context.WithTimeout(request.Context(), 25*time.Second)
@@ -451,11 +454,11 @@ func forwardingEnabled(path string) bool {
 func requireJSON(writer http.ResponseWriter, request *http.Request) bool {
 	mediaType := strings.ToLower(strings.TrimSpace(strings.Split(request.Header.Get("Content-Type"), ";")[0]))
 	if mediaType != "application/json" {
-		writeError(writer, http.StatusUnsupportedMediaType, "json_required", "操作请求必须使用 application/json")
+		writeError(writer, http.StatusUnsupportedMediaType, "json_required", localize(request.Context(), msgJsonRequired))
 		return false
 	}
 	if fetchSite := request.Header.Get("Sec-Fetch-Site"); fetchSite == "cross-site" {
-		writeError(writer, http.StatusForbidden, "cross_site_rejected", "已拒绝跨站操作请求")
+		writeError(writer, http.StatusForbidden, "cross_site_rejected", localize(request.Context(), msgCrossSiteRejected))
 		return false
 	}
 	return true
@@ -465,7 +468,7 @@ func decodeJSON(writer http.ResponseWriter, request *http.Request, destination a
 	decoder := json.NewDecoder(io.LimitReader(request.Body, 4096))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(destination); err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_json", "请求内容无效")
+		writeError(writer, http.StatusBadRequest, "invalid_json", localize(request.Context(), msgInvalidJSON))
 		return false
 	}
 	return true

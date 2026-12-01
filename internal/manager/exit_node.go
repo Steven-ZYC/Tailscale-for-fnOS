@@ -24,7 +24,7 @@ func (s *Server) journalPath() string {
 	return filepath.Join(s.config.StateDir, "exit-node-forwarding.json")
 }
 
-func (s *Server) readForwardingJournal() (forwardingJournal, error) {
+func (s *Server) readForwardingJournal(ctx context.Context) (forwardingJournal, error) {
 	data, err := os.ReadFile(s.journalPath())
 	if os.IsNotExist(err) {
 		return forwardingJournal{Version: 1}, nil
@@ -34,7 +34,7 @@ func (s *Server) readForwardingJournal() (forwardingJournal, error) {
 	}
 	var journal forwardingJournal
 	if err := json.Unmarshal(data, &journal); err != nil || journal.Version != 1 {
-		return journal, errors.New("转发状态记录无效，请检查应用数据目录")
+		return journal, errors.New(localize(ctx, msgInvalidForwardingJournal))
 	}
 	return journal, nil
 }
@@ -70,7 +70,7 @@ func (s *Server) saveForwardingJournal(journal forwardingJournal) error {
 func (s *Server) exitNodeAdvertised(ctx context.Context) (bool, error) {
 	result, err := s.runner.Run(ctx, "get", "advertise-exit-node")
 	if err != nil {
-		return false, errors.New(commandMessage(result, err))
+		return false, errors.New(commandMessage(ctx, result, err))
 	}
 	switch strings.TrimSpace(string(result.Stdout)) {
 	case "true":
@@ -78,23 +78,23 @@ func (s *Server) exitNodeAdvertised(ctx context.Context) (bool, error) {
 	case "false":
 		return false, nil
 	default:
-		return false, errors.New("无法确认本机 Exit Node 广播状态")
+		return false, errors.New(localize(ctx, msgAdvertisementUnverified))
 	}
 }
 
-func readForwarding(path string) (string, error) {
+func readForwarding(ctx context.Context, path string) (string, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return "", err
 	}
 	value := strings.TrimSpace(string(data))
 	if value != "0" && value != "1" {
-		return "", fmt.Errorf("无效的 IP 转发状态 %q", value)
+		return "", fmt.Errorf(localize(ctx, msgInvalidForwarding), value)
 	}
 	return value, nil
 }
 
-func writeForwarding(path, value string) error {
+func writeForwarding(ctx context.Context, path, value string) error {
 	// Do not create a substitute regular file if a kernel sysctl is absent.
 	file, err := os.OpenFile(path, os.O_WRONLY|os.O_TRUNC, 0)
 	if err != nil {
@@ -108,17 +108,17 @@ func writeForwarding(path, value string) error {
 	if closeErr != nil {
 		return closeErr
 	}
-	actual, err := readForwarding(path)
+	actual, err := readForwarding(ctx, path)
 	if err != nil {
 		return err
 	}
 	if actual != value {
-		return errors.New("内核未应用 IP 转发设置")
+		return errors.New(localize(ctx, msgForwardingNotApplied))
 	}
 	return nil
 }
 
-func (s *Server) prepareForwarding(journal *forwardingJournal) ([]string, error) {
+func (s *Server) prepareForwarding(ctx context.Context, journal *forwardingJournal) ([]string, error) {
 	warnings := []string{}
 	for _, item := range []struct {
 		path, name string
@@ -128,13 +128,13 @@ func (s *Server) prepareForwarding(journal *forwardingJournal) ([]string, error)
 		{s.config.IPv4ForwardPath, "IPv4", &journal.IPv4, false},
 		{s.config.IPv6ForwardPath, "IPv6", &journal.IPv6, true},
 	} {
-		value, err := readForwarding(item.path)
+		value, err := readForwarding(ctx, item.path)
 		if item.optional && os.IsNotExist(err) {
-			warnings = append(warnings, "系统未提供 IPv6 转发，仅启用 IPv4 出口能力")
+			warnings = append(warnings, localize(ctx, msgNoIPv6Forwarding))
 			continue
 		}
 		if err != nil {
-			return warnings, fmt.Errorf("无法读取 %s 转发：%w", item.name, err)
+			return warnings, fmt.Errorf(localize(ctx, msgReadForwardingFailed), item.name, err)
 		}
 		if value == "1" {
 			continue
@@ -142,10 +142,10 @@ func (s *Server) prepareForwarding(journal *forwardingJournal) ([]string, error)
 		*item.owned = true
 		// Persist ownership before changing the global kernel value.
 		if err := s.saveForwardingJournal(*journal); err != nil {
-			return warnings, fmt.Errorf("无法保存转发恢复记录：%w", err)
+			return warnings, fmt.Errorf(localize(ctx, msgSaveJournalFailed), err)
 		}
-		if err := writeForwarding(item.path, "1"); err != nil {
-			return warnings, fmt.Errorf("无法启用 %s 转发：%w", item.name, err)
+		if err := writeForwarding(ctx, item.path, "1"); err != nil {
+			return warnings, fmt.Errorf(localize(ctx, msgEnableForwardingFailed), item.name, err)
 		}
 	}
 	return warnings, nil
@@ -155,7 +155,7 @@ func (s *Server) forwardingInUse(ctx context.Context) (bool, error) {
 	for _, setting := range []string{"advertise-routes", "advertise-connector"} {
 		result, err := s.runner.Run(ctx, "get", setting)
 		if err != nil {
-			return true, errors.New(commandMessage(result, err))
+			return true, errors.New(commandMessage(ctx, result, err))
 		}
 		value := strings.TrimSpace(string(result.Stdout))
 		if setting == "advertise-routes" && value != "" {
@@ -166,7 +166,7 @@ func (s *Server) forwardingInUse(ctx context.Context) (bool, error) {
 				return true, nil
 			}
 			if value != "false" {
-				return true, errors.New("无法确认应用连接器状态")
+				return true, errors.New(localize(ctx, msgConnectorUnverified))
 			}
 		}
 	}
@@ -191,14 +191,14 @@ func (s *Server) releaseForwarding(ctx context.Context, journal *forwardingJourn
 	used, err := s.forwardingInUse(ctx)
 	if used {
 		if err != nil {
-			return []string{"出口广播已关闭；无法确认其他路由服务，暂时保留系统转发：" + err.Error()}
+			return []string{fmt.Sprintf(localize(ctx, msgRoutingUnverified), err)}
 		}
 		// The remaining routing service takes responsibility for global forwarding.
 		journal.IPv4, journal.IPv6 = false, false
 		if err := s.saveForwardingJournal(*journal); err != nil {
-			return []string{"出口广播已关闭；保存转发恢复记录失败：" + err.Error()}
+			return []string{fmt.Sprintf(localize(ctx, msgRoutingJournalFailed), err)}
 		}
-		return []string{"出口广播已关闭；其他子网路由、容器或虚拟机服务仍需系统转发，已保留其设置"}
+		return []string{localize(ctx, msgForwardingInUse)}
 	}
 	warnings := []string{}
 	for _, item := range []struct {
@@ -211,14 +211,14 @@ func (s *Server) releaseForwarding(ctx context.Context, journal *forwardingJourn
 		if !*item.owned {
 			continue
 		}
-		if err := writeForwarding(item.path, "0"); err != nil && !os.IsNotExist(err) {
-			warnings = append(warnings, "出口广播已关闭；恢复 "+item.name+" 转发失败："+err.Error())
+		if err := writeForwarding(ctx, item.path, "0"); err != nil && !os.IsNotExist(err) {
+			warnings = append(warnings, fmt.Sprintf(localize(ctx, msgRestoreForwardingFailed), item.name, err))
 			continue
 		}
 		*item.owned = false
 	}
 	if err := s.saveForwardingJournal(*journal); err != nil {
-		warnings = append(warnings, "保存转发恢复记录失败："+err.Error())
+		warnings = append(warnings, fmt.Sprintf(localize(ctx, msgWriteJournalFailed), err))
 	}
 	return warnings
 }
@@ -232,18 +232,18 @@ func (s *Server) setExitNode(ctx context.Context, enabled bool) ([]string, error
 	if !enabled {
 		result, err := s.runner.Run(ctx, "set", "--advertise-exit-node=false")
 		if err != nil {
-			return nil, errors.New(commandMessage(result, err))
+			return nil, errors.New(commandMessage(ctx, result, err))
 		}
 		advertised, err := s.exitNodeAdvertised(ctx)
 		if err != nil {
-			return nil, fmt.Errorf("关闭后无法确认本机状态：%w", err)
+			return nil, fmt.Errorf(localize(ctx, msgDisableUnverified), err)
 		}
 		if advertised {
-			return nil, errors.New("本机仍在广播 Exit Node，关闭未生效")
+			return nil, errors.New(localize(ctx, msgStillAdvertising))
 		}
-		journal, err := s.readForwardingJournal()
+		journal, err := s.readForwardingJournal(ctx)
 		if err != nil {
-			return []string{"出口广播已关闭；无法读取转发恢复记录，保留现有系统转发：" + err.Error()}, nil
+			return []string{fmt.Sprintf(localize(ctx, msgReadJournalFailed), err)}, nil
 		}
 		return s.releaseForwarding(ctx, &journal), nil
 	}
@@ -252,43 +252,43 @@ func (s *Server) setExitNode(ctx context.Context, enabled bool) ([]string, error
 		return nil, err
 	}
 	if !before.ExitNodeStateKnown {
-		return nil, errors.New("无法读取本机 Exit Node 偏好，未修改设置")
+		return nil, errors.New(localize(ctx, msgExitPreferencesUnverified))
 	}
-	journal, err := s.readForwardingJournal()
+	journal, err := s.readForwardingJournal(ctx)
 	if err != nil {
 		return nil, err
 	}
 	if !before.LoggedIn {
-		return nil, errors.New("请先登录 Tailscale，再启用本机 Exit Node")
+		return nil, errors.New(localize(ctx, msgExitSignInRequired))
 	}
 	previousJournal := journal
-	previousV4, err := readForwarding(s.config.IPv4ForwardPath)
+	previousV4, err := readForwarding(ctx, s.config.IPv4ForwardPath)
 	if err != nil {
-		return nil, fmt.Errorf("无法读取 IPv4 转发：%w", err)
+		return nil, fmt.Errorf(localize(ctx, msgReadForwardingFailed), "IPv4", err)
 	}
-	previousV6, ipv6Err := readForwarding(s.config.IPv6ForwardPath)
+	previousV6, ipv6Err := readForwarding(ctx, s.config.IPv6ForwardPath)
 	if ipv6Err != nil && !os.IsNotExist(ipv6Err) {
-		return nil, fmt.Errorf("无法读取 IPv6 转发：%w", ipv6Err)
+		return nil, fmt.Errorf(localize(ctx, msgReadForwardingFailed), "IPv6", ipv6Err)
 	}
 	changedAdvertisement := false
 	started := false
 	rollback := func(cause error) ([]string, error) {
 		// Request cancellation must not prevent best-effort rollback.
-		rollbackCtx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+		rollbackCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 8*time.Second)
 		defer cancel()
 		var failures []string
 		if changedAdvertisement {
 			result, err := s.runner.Run(rollbackCtx, "set", fmt.Sprintf("--advertise-exit-node=%t", before.ExitNodeAdvertised))
 			if err != nil {
-				failures = append(failures, commandMessage(result, err))
+				failures = append(failures, commandMessage(ctx, result, err))
 			} else if advertised, err := s.exitNodeAdvertised(rollbackCtx); err != nil || advertised != before.ExitNodeAdvertised {
-				failures = append(failures, "无法确认出口广播已恢复")
+				failures = append(failures, localize(ctx, msgAdvertisementNotRestored))
 			}
 		}
 		if started && !before.Connected {
 			result, err := s.runner.Run(rollbackCtx, "down", "--accept-risk=lose-ssh")
 			if err != nil {
-				failures = append(failures, commandMessage(result, err))
+				failures = append(failures, commandMessage(ctx, result, err))
 			}
 		}
 		// Restore only settings touched during this attempt. Leave old ownership
@@ -300,7 +300,7 @@ func (s *Server) setExitNode(ctx context.Context, enabled bool) ([]string, error
 				if item.previous != "0" {
 					continue
 				}
-				current, err := readForwarding(item.path)
+				current, err := readForwarding(ctx, item.path)
 				if err != nil {
 					failures = append(failures, err.Error())
 					continue
@@ -308,7 +308,7 @@ func (s *Server) setExitNode(ctx context.Context, enabled bool) ([]string, error
 				if current == item.previous {
 					continue
 				}
-				if err := writeForwarding(item.path, item.previous); err != nil {
+				if err := writeForwarding(ctx, item.path, item.previous); err != nil {
 					failures = append(failures, err.Error())
 				}
 			}
@@ -319,11 +319,11 @@ func (s *Server) setExitNode(ctx context.Context, enabled bool) ([]string, error
 			}
 		}
 		if len(failures) > 0 {
-			return nil, fmt.Errorf("%w；部分恢复失败，请刷新状态并重试关闭：%s", cause, strings.Join(failures, "；"))
+			return nil, fmt.Errorf(localize(ctx, msgRollbackIncomplete), cause, strings.Join(failures, " / "))
 		}
-		return nil, fmt.Errorf("%w；已恢复操作前设置", cause)
+		return nil, fmt.Errorf(localize(ctx, msgRollbackComplete), cause)
 	}
-	warnings, err := s.prepareForwarding(&journal)
+	warnings, err := s.prepareForwarding(ctx, &journal)
 	if err != nil {
 		return rollback(err)
 	}
@@ -334,16 +334,16 @@ func (s *Server) setExitNode(ctx context.Context, enabled bool) ([]string, error
 		}
 		value := strings.TrimSpace(string(pref.Stdout))
 		if setting == "netfilter-mode" && value != "on" {
-			warnings = append(warnings, "当前防火墙模式为 "+value+"，请确认已配置出口转发及 NAT 规则")
+			warnings = append(warnings, fmt.Sprintf(localize(ctx, msgFirewallMode), value))
 		}
 		if setting == "snat-subnet-routes" && value == "false" {
-			warnings = append(warnings, "当前已关闭源地址转换（SNAT），出口流量可能无法正常访问互联网")
+			warnings = append(warnings, localize(ctx, msgSnatDisabled))
 		}
 	}
 	changedAdvertisement = true // The CLI may change preferences before returning an error.
 	result, err := s.runner.Run(ctx, "set", "--advertise-exit-node=true")
 	if err != nil {
-		return rollback(errors.New(commandMessage(result, err)))
+		return rollback(errors.New(commandMessage(ctx, result, err)))
 	}
 	if warning := strings.TrimSpace(string(result.Stderr)); warning != "" {
 		warnings = append(warnings, warning)
@@ -355,17 +355,17 @@ func (s *Server) setExitNode(ctx context.Context, enabled bool) ([]string, error
 	result, err = s.runner.Run(upCtx, "up")
 	cancel()
 	if err != nil {
-		return rollback(errors.New("无法连接本机 Tailscale：" + commandMessage(result, err)))
+		return rollback(fmt.Errorf(localize(ctx, msgLocalConnectFailed), commandMessage(ctx, result, err)))
 	}
 	after, err := s.readStatus(ctx)
 	if err != nil {
-		return rollback(fmt.Errorf("无法验证启用结果：%w", err))
+		return rollback(fmt.Errorf(localize(ctx, msgEnableUnverified), err))
 	}
 	if !after.ExitNodeEnabled {
-		return rollback(errors.New("本机连接、出口广播或 IP 转发未全部生效"))
+		return rollback(errors.New(localize(ctx, msgExitNotEnabled)))
 	}
 	if after.ExitNodeApproval != "approved" {
-		warnings = append(warnings, "本机 Exit Node 已启用；请在 Tailscale 管理控制台确认允许该设备作为出口节点")
+		warnings = append(warnings, localize(ctx, msgConfirmExitApproval))
 	}
 	return warnings, nil
 }
@@ -382,7 +382,7 @@ func (s *Server) RestoreExitNodeForwarding(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	journal, err := s.readForwardingJournal()
+	journal, err := s.readForwardingJournal(ctx)
 	if err != nil {
 		return err
 	}
@@ -390,6 +390,6 @@ func (s *Server) RestoreExitNodeForwarding(ctx context.Context) error {
 		s.releaseForwarding(ctx, &journal)
 		return nil
 	}
-	_, err = s.prepareForwarding(&journal)
+	_, err = s.prepareForwarding(ctx, &journal)
 	return err
 }

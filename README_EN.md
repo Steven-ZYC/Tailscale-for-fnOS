@@ -11,7 +11,7 @@
 [简体中文](README.md) | **English**
  
 **Tailscale for fnOS is a community-built, native Tailscale client for fnOS (Feiniu / 飞牛 NAS).**
-It installs as an `.fpk` package through the fnOS App Center, runs the official Tailscale binaries directly on the NAS with **no Docker and no SSH setup**, and adds a standalone web UI (in Chinese) for sign-in, device management, Exit Node and update checks. It supports x86-64 and ARM64.
+It installs as an `.fpk` package through the fnOS App Center, runs the official Tailscale binaries directly on the NAS with **no Docker and no SSH setup**, and adds a multilingual web UI for sign-in, device management, Exit Node and update checks. It supports x86-64 and ARM64.
  
 [⬇ Download latest FPK](https://github.com/Steven-ZYC/Tailscale-for-fnOS/releases/latest) · [Quick install](#quick-install) · [FAQ](#faq) · [Report an issue](https://github.com/Steven-ZYC/Tailscale-for-fnOS/issues)
 
@@ -22,8 +22,6 @@ It installs as an `.fpk` package through the fnOS App Center, runs the official 
 ![Network overview](assets/screenshots/overview.png)
  
 > **Note:** This is an independent community project and is not affiliated with Tailscale Inc. or fnOS. The current public build is still a **test build**; please read the [limits](#update-rules-and-limits) before using it. Make sure no other Tailscale instance is running on the NAS before you install.
->
-> The web UI is currently in Chinese only.
  
 ---
  
@@ -44,7 +42,7 @@ It installs as an `.fpk` package through the fnOS App Center, runs the official 
 ## Why use this version
  
 - **Native FPK install:** install from the fnOS App Center; no Docker dependency.
-- **Standalone admin UI:** sign in, connect, browse devices and change settings in a web page instead of memorizing CLI flags.
+- **Standalone admin UI** for signing in, connecting, viewing devices, and changing settings. Use the language picker at the top of the page or under **Settings → Display** to switch among English, Traditional Chinese, and Simplified Chinese. Your browser remembers your choice.
 - **Official Tailscale binaries:** the app does not reimplement Tailscale; it only calls the Tailscale CLI.
 - **Everyday connection management:** network overview, device search and filtering, DERP latency checks.
 - **Update tracking that never auto-installs:** you are notified of new releases and decide when to upgrade.
@@ -54,7 +52,7 @@ It installs as an `.fpk` package through the fnOS App Center, runs the official 
 |---|---|
 | Native operation | Runs directly on the fnOS NAS, no Docker |
 | Sign-in and connection | Browser authorization or Auth Key |
-| Three-page UI | Overview, Devices, Settings (Chinese) |
+| Multilingual UI | Overview, Devices, Settings |
 | Device search and filtering | Find devices in your tailnet quickly |
 | DERP latency checks | See latency to Tailscale relay servers |
 | Exit Node toggle | Enable in Settings, with status checks and rollback on failure |
@@ -73,7 +71,7 @@ It installs as an `.fpk` package through the fnOS App Center, runs the official 
 |---|---|---|---|
 | Needs Docker | No | Yes | No |
 | Install method | Manual FPK install in App Center | Image / Compose | Shell commands over SSH |
-| Web UI | Yes (Chinese) | No (CLI or Tailscale Admin Console) | No |
+| Web UI | Yes (multilingual) | No (CLI or Tailscale Admin Console) | No |
 | Exit Node | Toggle in Settings, with status check and rollback | Extra network setup needed | Manual commands |
 | Updates | Detects and notifies; manual override install | Update the image | Manual |
  

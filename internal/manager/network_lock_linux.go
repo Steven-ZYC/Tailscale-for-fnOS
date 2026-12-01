@@ -31,7 +31,7 @@ func (s *Server) lockNetworkMutation(ctx context.Context) (func(), error) {
 		select {
 		case <-ctx.Done():
 			file.Close()
-			return nil, errors.New("另一项网络操作仍在进行，请稍后重试")
+			return nil, errors.New(localize(ctx, msgNetworkBusy))
 		case <-time.After(50 * time.Millisecond):
 		}
 	}

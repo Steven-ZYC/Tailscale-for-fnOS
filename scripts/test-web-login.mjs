@@ -85,12 +85,6 @@ class FakeElement {
     this.removed = true;
   }
 
-  querySelector(selector) {
-    if (selector !== "button") return null;
-    if (!this.button) this.button = new FakeElement(`${this.id}-button`);
-    return this.button;
-  }
-
   showModal() {
     this.open = true;
   }
@@ -102,26 +96,22 @@ class FakeElement {
   }
 }
 
-const elementIDs = [...indexSource.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]);
-const elements = new Map(elementIDs.map((id) => [id, new FakeElement(id)]));
-
-function elementsWithDataAttribute(attribute, datasetKey) {
-  return [...indexSource.matchAll(new RegExp(`<[^>]+\\b${attribute}="([^"]+)"[^>]*>`, "g"))].map((match) => {
-    const tag = match[0];
-    const element = elements.get(tag.match(/\bid="([^"]+)"/)[1]);
-    element.dataset[datasetKey] = match[1];
-    for (const [, name, value] of tag.matchAll(/([\w-]+)="([^"]*)"/g)) element.setAttribute(name, value);
-    element.hidden = /\s+hidden(?:\s|>)/.test(tag);
-    const classes = tag.match(/\bclass="([^"]*)"/)?.[1] || "";
-    element.classList.add(...classes.split(/\s+/).filter(Boolean));
-    return element;
-  });
-}
-
-const settingsTabElements = elementsWithDataAttribute("data-settings-tab", "settingsTab");
-const settingsPanelElements = elementsWithDataAttribute("data-settings-panel", "settingsPanel");
-elements.get("browserLoginButton").textContent = "登录并打开授权页面";
-elements.get("authLink").hidden = true;
+const markupElements = [...indexSource.matchAll(/<[a-z][^<>]*>/g)].map(([tag]) => {
+  const element = new FakeElement(tag.match(/\bid="([^"]+)"/)?.[1]);
+  for (const [, name, value] of tag.matchAll(/([\w-]+)="([^"]*)"/g)) {
+    element.setAttribute(name, value);
+    if (name.startsWith("data-")) {
+      const key = name.slice(5).replace(/-([a-z])/g, (_, letter) => letter.toUpperCase());
+      element.dataset[key] = value;
+    }
+  }
+  element.hidden = /\s+hidden(?:\s|>)/.test(tag);
+  element.classList.add(...(element.getAttribute("class") || "").split(/\s+/).filter(Boolean));
+  return element;
+});
+const elements = new Map(markupElements.filter((element) => element.id).map((element) => [element.id, element]));
+const settingsTabElements = markupElements.filter((element) => element.dataset.settingsTab);
+const settingsPanelElements = markupElements.filter((element) => element.dataset.settingsPanel);
 elements.get("fontScaleInput").value = "100";
 elements.get("uiZoomInput").value = "100";
 
@@ -134,6 +124,7 @@ let exitAdvertised = false;
 let exitFailure = false;
 const exitRequests = [];
 const openedURLs = [];
+const apiRequests = [];
 
 const document = {
   activeElement: null,
@@ -142,9 +133,7 @@ const document = {
     return elements.get(id) || null;
   },
   querySelectorAll(selector) {
-    if (selector === "[data-settings-tab]") return settingsTabElements;
-    if (selector === "[data-settings-panel]") return settingsPanelElements;
-    return [];
+    return markupElements.filter((element) => element.getAttribute(selector.slice(1, -1)) !== null);
   },
   createElement() {
     return new FakeElement();
@@ -156,6 +145,7 @@ const localStorageValues = new Map([
 ]);
 const windowObject = {
   document,
+  navigator: { languages: ["fr-FR", "zh-CN"] },
   location: { hash: "" },
   history: { replaceState(_state, _title, hash) { windowObject.location.hash = hash; } },
   localStorage: {
@@ -189,6 +179,7 @@ const windowObject = {
 
 async function fakeFetch(url, options = {}) {
   const path = String(url);
+  apiRequests.push(path);
   let data = {};
   if (path.includes("api/status")) {
     data = loggedIn
@@ -196,7 +187,11 @@ async function fakeFetch(url, options = {}) {
           backend_state: "Running", connected: true, logged_in: true,
           tailscale_ips: ["100.64.0.2"],
           self: { name: "fnos-test", os: "linux", ips: ["100.64.0.2"], online: true, self: true },
-          devices: [], online_count: 1, total_count: 1,
+          devices: [
+            { name: "fnos-test", os: "linux", ips: ["100.64.0.2"], online: true, self: true },
+            { name: "", os: "", ips: [], online: false }
+          ],
+          online_count: 1, total_count: 2,
           exit_node_advertised: exitAdvertised, exit_node_enabled: exitAdvertised,
           exit_node_state_known: true, exit_node_approval: "unknown",
           ipv4_forwarding: exitAdvertised, ipv6_forwarding: exitAdvertised,
@@ -219,7 +214,8 @@ async function fakeFetch(url, options = {}) {
     exitRequests.push(input.enabled);
     if (exitFailure) {
       return { ok: false, status: 502, async json() {
-        return { ok: false, error: { code: "exit_node_failed", message: "无法启用主机转发，已回滚" } };
+        const message = path.endsWith("lang=zh-hant") ? "無法啟用主機轉送，已還原" : "无法启用主机转发，已回滚";
+        return { ok: false, error: { code: "exit_node_failed", message } };
       } };
     }
     exitAdvertised = input.enabled;
@@ -239,10 +235,12 @@ assert.match(indexSource, /id="fontScaleInput"[^>]+min="70"[^>]+max="160"/);
 assert.match(indexSource, /id="uiZoomInput"[^>]+min="50"[^>]+max="160"/);
 assert.match(indexSource, /id="fontScaleValue"[^>]+type="number"[^>]+min="70"[^>]+max="160"/);
 assert.match(indexSource, /id="uiZoomValue"[^>]+type="number"[^>]+min="50"[^>]+max="160"/);
-assert.match(indexSource, /<footer>fnOS原生应用 · 使用官方 Tailscale 二进制<\/footer>/);
+assert.match(indexSource, /<footer data-i18n="footer">fnOS原生应用 · 使用官方 Tailscale 二进制<\/footer>/);
 
-const source = await readFile(new URL("../internal/manager/web/app.js", import.meta.url), "utf8");
-vm.runInContext(source, context, { filename: "app.js" });
+for (const filename of ["i18n.js", "app.js"]) {
+  const source = await readFile(new URL(`../internal/manager/web/${filename}`, import.meta.url), "utf8");
+  vm.runInContext(source, context, { filename });
+}
 
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 await flush();
@@ -251,6 +249,14 @@ await flush();
 assert.equal(elements.get("versionValue").textContent, "v0.8.1", "overview should show the community revision prominently");
 assert.equal(elements.get("versionValue").title, "1.104.2-fnos.0.8.1", "the version tooltip should retain the complete package version");
 assert.equal(elements.get("settingsVersion").textContent, "1.104.2-fnos.0.8.1", "settings should retain the complete package version");
+assert.equal(document.documentElement.lang, "zh-Hans");
+assert.equal(vm.runInContext('browserLocale("zh-HK")', context), "zh-hant");
+assert.equal(vm.runInContext('browserLocale("zh-TW-u-nu-hanidec")', context), "zh-hant");
+assert.equal(vm.runInContext('browserLocale("zh-Hans-TW")', context), "zh-hans");
+assert.equal(vm.runInContext('browserLocale("en-GB")', context), "en");
+assert.equal(vm.runInContext(`
+  Object.values(messages).every((catalog) => Object.keys(catalog).sort().join() === Object.keys(messages.en).sort().join())
+`, context), true, "all three catalogs must cover the same keys");
 
 function assertSettingsTab(name) {
   for (const tab of settingsTabElements) {
@@ -371,6 +377,42 @@ await elements.get("exitNodeToggle").emit("change");
 assert.equal(elements.get("exitNodeToggle").checked, false, "failed enable should reflect the rolled-back host state");
 assert.equal(elements.get("exitNodeToggle").disabled, false);
 assert.ok(elements.get("toastRegion").children.some((item) => item.textContent.includes("已回滚")), "host failure should remain visible");
+
+const languageSelect = elements.get("languageSelect");
+const settingsLanguageSelect = elements.get("settingsLanguageSelect");
+assert.equal(settingsLanguageSelect.value, "zh-hans");
+const requestCount = apiRequests.length;
+languageSelect.value = "en";
+await languageSelect.emit("change");
+assert.equal(document.documentElement.lang, "en");
+assert.equal(languageSelect.getAttribute("aria-label"), "Language");
+assert.equal(settingsLanguageSelect.value, "en", "changing the top picker should update Settings");
+assert.equal(elements.get("breadcrumbTitle").textContent, "Settings");
+assert.equal(elements.get("refreshButton").getAttribute("title"), "Refresh status");
+assert.equal(elements.get("deviceSearch").getAttribute("placeholder"), "Search by name, OS, or IP");
+assert.equal(elements.get("backendState").textContent, "Securely connected");
+assert.equal(elements.get("devicePageLabel").textContent, "Page 1 of 1 · 2 total");
+assert.match(elements.get("deviceCards").innerHTML, /Unnamed device/);
+assert.equal(elements.get("latencyRegion").textContent, "Preferred DERP #1");
+assert.equal(elements.get("updateState").textContent, "No release");
+assert.equal(apiRequests.length, requestCount, "language changes should reuse loaded results");
+assertSettingsTab("network");
+
+await settingsTabElements.find((tab) => tab.dataset.settingsTab === "appearance").emit("click");
+assertSettingsTab("appearance");
+settingsLanguageSelect.value = "zh-hant";
+await settingsLanguageSelect.emit("change");
+assert.equal(document.documentElement.lang, "zh-Hant");
+assert.equal(languageSelect.value, "zh-hant", "changing the Settings picker should update the top picker");
+assertSettingsTab("appearance");
+assert.equal(elements.get("breadcrumbTitle").textContent, "設定");
+assert.match(elements.get("deviceCards").innerHTML, /未命名裝置/);
+assert.equal(localStorageValues.get("tailscale-fnos-language"), "zh-hant");
+assert.equal(vm.runInContext("preferredLocale()", context), "zh-hant", "saved preferences take precedence over browser language");
+elements.get("exitNodeToggle").checked = true;
+await elements.get("exitNodeToggle").emit("change");
+assert.ok(apiRequests.some((path) => path.endsWith("/exit-node?lang=zh-hant")));
+assert.ok(elements.get("toastRegion").children.some((item) => item.textContent.includes("已還原")));
 exitFailure = false;
 
 loggedIn = false;
@@ -383,6 +425,7 @@ popupBlocked = true;
 await elements.get("browserLoginButton").emit("click");
 assert.equal(elements.get("authLink").hidden, false, "a blocked pop-up should reveal the fallback link");
 assert.equal(elements.get("authLink").href, "https://login.tailscale.com/a/mock-test");
+assert.equal(elements.get("browserLoginButton").textContent, "登入並開啟授權頁面");
 elements.get("loginDialog").close();
 
 console.log("web UI interaction tests passed");

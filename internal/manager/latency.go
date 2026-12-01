@@ -41,12 +41,12 @@ func (s *Server) handleLatency(writer http.ResponseWriter, request *http.Request
 	defer cancel()
 	result, runErr := s.runner.Run(ctx, "netcheck", "--format=json")
 	if runErr != nil {
-		writeError(writer, http.StatusBadGateway, "netcheck_failed", commandMessage(result, runErr))
+		writeError(writer, http.StatusBadGateway, "netcheck_failed", commandMessage(ctx, result, runErr))
 		return
 	}
 	var report netcheckReport
 	if err := json.Unmarshal(result.Stdout, &report); err != nil {
-		writeError(writer, http.StatusBadGateway, "netcheck_invalid", "无法解析 Tailscale 网络检测结果")
+		writeError(writer, http.StatusBadGateway, "netcheck_invalid", localize(request.Context(), msgNetcheckInvalid))
 		return
 	}
 	response := latencyResponse{

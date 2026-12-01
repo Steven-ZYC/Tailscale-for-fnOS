@@ -133,7 +133,7 @@ func TestExitNodeEnablesMachineWithBareUpAndVerifiedReadback(t *testing.T) {
 	if err != nil || !status.ExitNodeEnabled || status.ExitNodeApproval != "unknown" {
 		t.Fatalf("unexpected verified status: %+v %v", status, err)
 	}
-	journal, err := server.readForwardingJournal()
+	journal, err := server.readForwardingJournal(context.Background())
 	if err != nil || !journal.IPv4 || !journal.IPv6 {
 		t.Fatalf("ownership missing: %+v %v", journal, err)
 	}
@@ -218,9 +218,12 @@ func TestExitNodeFailuresRollbackPreferencesForwardingAndConnection(t *testing.T
 			fixture.failUp = failure == "up"
 			fixture.refuseSet = failure == "readback"
 			config := newTestConfig(t, fixture)
-			response := performRequest(t, NewServer(config), http.MethodPost, "/api/exit-node", `{"enabled":true}`)
+			response := performRequest(t, NewServer(config), http.MethodPost, "/api/exit-node?lang=zh-hant", `{"enabled":true}`)
 			if response.Code == http.StatusOK {
 				t.Fatal("failed operation reported success")
+			}
+			if !strings.Contains(response.Body.String(), "已還原操作前的設定") {
+				t.Fatalf("expected a localized rollback message: %s", response.Body.String())
 			}
 			if fixture.advertised || fixture.connected || forwardingEnabled(config.IPv4ForwardPath) || forwardingEnabled(config.IPv6ForwardPath) {
 				t.Fatalf("partial changes left behind: %s", response.Body.String())

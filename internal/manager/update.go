@@ -37,14 +37,14 @@ func (s *Server) handleUpdate(writer http.ResponseWriter, request *http.Request)
 	apiURL := "https://api.github.com/repos/" + s.config.GitHubRepository + "/releases/latest"
 	releaseRequest, err := http.NewRequestWithContext(request.Context(), http.MethodGet, apiURL, nil)
 	if err != nil {
-		writeError(writer, http.StatusInternalServerError, "update_check_failed", "无法创建版本检测请求")
+		writeError(writer, http.StatusInternalServerError, "update_check_failed", localize(request.Context(), msgUpdateRequestFailed))
 		return
 	}
 	releaseRequest.Header.Set("Accept", "application/vnd.github+json")
 	releaseRequest.Header.Set("User-Agent", "Tailscale-for-fnOS/"+s.config.PackageVersion)
 	releaseResponse, err := s.config.HTTPClient.Do(releaseRequest)
 	if err != nil {
-		writeError(writer, http.StatusBadGateway, "update_check_failed", "无法连接 GitHub 检查新版本")
+		writeError(writer, http.StatusBadGateway, "update_check_failed", localize(request.Context(), msgUpdateConnectionFailed))
 		return
 	}
 	defer releaseResponse.Body.Close()
@@ -53,12 +53,12 @@ func (s *Server) handleUpdate(writer http.ResponseWriter, request *http.Request)
 		return
 	}
 	if releaseResponse.StatusCode != http.StatusOK {
-		writeError(writer, http.StatusBadGateway, "update_check_failed", fmt.Sprintf("GitHub 返回 HTTP %d", releaseResponse.StatusCode))
+		writeError(writer, http.StatusBadGateway, "update_check_failed", fmt.Sprintf(localize(request.Context(), msgUpdateStatusFailed), releaseResponse.StatusCode))
 		return
 	}
 	var release githubRelease
 	if err := json.NewDecoder(releaseResponse.Body).Decode(&release); err != nil {
-		writeError(writer, http.StatusBadGateway, "update_check_failed", "无法解析 GitHub 版本信息")
+		writeError(writer, http.StatusBadGateway, "update_check_failed", localize(request.Context(), msgUpdateReleaseInvalid))
 		return
 	}
 	response.Latest = strings.TrimPrefix(release.TagName, "v")

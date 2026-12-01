@@ -24,6 +24,7 @@ required_files=(
   internal/manager/server.go
   internal/manager/web/index.html
   internal/manager/web/styles.css
+  internal/manager/web/i18n.js
   internal/manager/web/app.js
   packaging/ICON.PNG
   packaging/ICON_256.PNG
@@ -54,6 +55,7 @@ unformatted="$(gofmt -l "${PROJECT_ROOT}/cmd" "${PROJECT_ROOT}/internal")"
 )
 
 if command -v node >/dev/null 2>&1; then
+  node --check "${PROJECT_ROOT}/internal/manager/web/i18n.js"
   node --check "${PROJECT_ROOT}/internal/manager/web/app.js"
   node "${PROJECT_ROOT}/scripts/test-web-login.mjs"
 fi

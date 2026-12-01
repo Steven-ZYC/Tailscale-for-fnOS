@@ -116,6 +116,32 @@ func TestHostnameValidationPreventsArgumentInjection(t *testing.T) {
 	}
 }
 
+func TestCGIAPIErrorsUseSelectedLanguage(t *testing.T) {
+	runner := fakeRunner{run: func(context.Context, ...string) (CommandResult, error) {
+		t.Fatal("runner was called for an invalid Auth Key")
+		return CommandResult{}, nil
+	}}
+	server := NewServer(newTestConfig(t, runner))
+	for _, test := range []struct{ query, message string }{
+		{"", "请输入有效的 Tailscale Auth Key（以 tskey-auth- 开头）"},
+		{"?lang=en", "Enter a valid Tailscale Auth Key starting with tskey-auth-."},
+		{"?lang=zh-Hant", "請輸入以 tskey-auth- 開頭的有效 Tailscale Auth Key。"},
+		{"?lang=invalid", "请输入有效的 Tailscale Auth Key（以 tskey-auth- 开头）"},
+	} {
+		t.Run(test.query, func(t *testing.T) {
+			path := "/cgi/ThirdParty/TailscaleFnos/index.cgi/api/login/auth-key" + test.query
+			response := performRequest(t, server, http.MethodPost, path, `{"auth_key":""}`)
+			var result envelope
+			if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
+				t.Fatal(err)
+			}
+			if response.Code != http.StatusBadRequest || result.Error == nil || result.Error.Code != "invalid_auth_key" || result.Error.Message != test.message {
+				t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
+			}
+		})
+	}
+}
+
 func TestHostnameUsesOneFixedArgument(t *testing.T) {
 	var received []string
 	runner := fakeRunner{run: func(_ context.Context, args ...string) (CommandResult, error) {
@@ -253,8 +279,10 @@ func TestCGIScriptPrefixIsRemoved(t *testing.T) {
 	if response.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
 	}
-	response = performRequest(t, server, http.MethodGet, "/cgi/ThirdParty/TailscaleFnos/index.cgi/assets/app.js", "")
-	if response.Code != http.StatusOK {
-		t.Fatalf("asset status=%d body=%s", response.Code, response.Body.String())
+	for _, name := range []string{"i18n.js", "app.js"} {
+		response = performRequest(t, server, http.MethodGet, "/cgi/ThirdParty/TailscaleFnos/index.cgi/assets/"+name, "")
+		if response.Code != http.StatusOK {
+			t.Fatalf("%s status=%d body=%s", name, response.Code, response.Body.String())
+		}
 	}
 }

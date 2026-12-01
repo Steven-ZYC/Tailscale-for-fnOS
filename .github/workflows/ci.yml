@@ -51,3 +51,30 @@ jobs:
 
       - name: Show build outputs
         run: ls -lh dist
+
+  readme-screenshots:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    container: mcr.microsoft.com/playwright:v1.65.0-noble
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Chinese fonts and Playwright
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends fonts-noto-cjk
+          npm install --prefix "$RUNNER_TEMP/screenshot-tools" --no-package-lock --no-save playwright@1.65.0
+
+      - name: Render Web UI screenshots
+        run: |
+          export NODE_PATH="$RUNNER_TEMP/screenshot-tools/node_modules"
+          node scripts/capture-readme-screenshots.mjs "$RUNNER_TEMP/readme-screenshots"
+
+      - name: Upload README screenshots
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: readme-screenshots
+          path: ${{ runner.temp }}/readme-screenshots/*.png
+          if-no-files-found: error

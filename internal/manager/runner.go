@@ -38,7 +38,7 @@ func (r CLIRunner) Run(ctx context.Context, args ...string) (CommandResult, erro
 	return CommandResult{Stdout: stdout.Bytes(), Stderr: stderr.Bytes()}, err
 }
 
-func commandMessage(result CommandResult, err error) string {
+func commandMessage(ctx context.Context, result CommandResult, err error) string {
 	message := strings.TrimSpace(string(result.Stderr))
 	if message == "" {
 		message = strings.TrimSpace(string(result.Stdout))
@@ -51,7 +51,7 @@ func commandMessage(result CommandResult, err error) string {
 		message = message[:600] + "…"
 	}
 	if message == "" {
-		message = "Tailscale 命令执行失败"
+		message = localize(ctx, msgCommandFailed)
 	}
 	return message
 }
