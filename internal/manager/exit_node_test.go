@@ -225,10 +225,39 @@ func TestExitNodeFailuresRollbackPreferencesForwardingAndConnection(t *testing.T
 			if !strings.Contains(response.Body.String(), "已還原操作前的設定") {
 				t.Fatalf("expected a localized rollback message: %s", response.Body.String())
 			}
+			var result envelope
+			if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
+				t.Fatal(err)
+			}
+			if result.Error == nil || result.Error.Code != "exit_node_failed" || result.Error.Rollback != "complete" {
+				t.Fatalf("expected complete rollback metadata: %s", response.Body.String())
+			}
 			if fixture.advertised || fixture.connected || forwardingEnabled(config.IPv4ForwardPath) || forwardingEnabled(config.IPv6ForwardPath) {
 				t.Fatalf("partial changes left behind: %s", response.Body.String())
 			}
 		})
+	}
+}
+
+func TestExitNodeReportsIncompleteRollback(t *testing.T) {
+	fixture := newExitNodeFixture()
+	fixture.failSet = true
+	runner := fakeRunner{run: func(ctx context.Context, args ...string) (CommandResult, error) {
+		if strings.Join(args, " ") == "set --advertise-exit-node=false" {
+			return CommandResult{}, errors.New("restoring exit node advertisement failed")
+		}
+		return fixture.Run(ctx, args...)
+	}}
+	response := performRequest(t, NewServer(newTestConfig(t, runner)), http.MethodPost, "/api/exit-node?lang=en", `{"enabled":true}`)
+	var result envelope
+	if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	if response.Code != http.StatusBadGateway || result.Error == nil || result.Error.Code != "exit_node_failed" || result.Error.Rollback != "incomplete" {
+		t.Fatalf("expected incomplete rollback metadata: %s", response.Body.String())
+	}
+	if !strings.Contains(result.Error.Message, "restoring exit node advertisement failed") {
+		t.Fatalf("expected original rollback details: %s", response.Body.String())
 	}
 }
 
@@ -239,6 +268,9 @@ func TestExitNodeRequiresLoginBeforeChangingMachine(t *testing.T) {
 	response := performRequest(t, NewServer(config), http.MethodPost, "/api/exit-node", `{"enabled":true}`)
 	if response.Code == http.StatusOK || fixture.advertised || forwardingEnabled(config.IPv4ForwardPath) {
 		t.Fatalf("changed unauthenticated machine: %s", response.Body.String())
+	}
+	if strings.Contains(response.Body.String(), `"rollback"`) {
+		t.Fatalf("reported rollback for an action rejected before any changes: %s", response.Body.String())
 	}
 }
 

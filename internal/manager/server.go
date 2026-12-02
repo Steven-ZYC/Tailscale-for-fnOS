@@ -440,7 +440,12 @@ func (s *Server) handleExitNode(writer http.ResponseWriter, request *http.Reques
 	defer cancel()
 	warnings, err := s.setExitNode(ctx, *input.Enabled)
 	if err != nil {
-		writeError(writer, http.StatusBadGateway, "exit_node_failed", err.Error())
+		failure := &errorValue{Code: "exit_node_failed", Message: err.Error()}
+		var rollback *exitNodeRollbackError
+		if errors.As(err, &rollback) {
+			failure.Rollback = rollback.state
+		}
+		writeJSON(writer, http.StatusBadGateway, envelope{Error: failure})
 		return
 	}
 	writeData(writer, http.StatusOK, map[string]any{"enabled": *input.Enabled, "warnings": warnings})
@@ -493,8 +498,9 @@ type envelope struct {
 }
 
 type errorValue struct {
-	Code    string `json:"code"`
-	Message string `json:"message"`
+	Code     string `json:"code"`
+	Message  string `json:"message"`
+	Rollback string `json:"rollback,omitempty"`
 }
 
 func writeData(writer http.ResponseWriter, status int, data any) {

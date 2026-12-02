@@ -122,6 +122,8 @@ let loggedIn = false;
 let popupBlocked = false;
 let exitAdvertised = false;
 let exitFailure = false;
+let exitRollback;
+let exitResponse;
 const exitRequests = [];
 const openedURLs = [];
 const apiRequests = [];
@@ -212,10 +214,12 @@ async function fakeFetch(url, options = {}) {
   } else if (path.includes("api/exit-node")) {
     const input = JSON.parse(options.body);
     exitRequests.push(input.enabled);
+    if (exitResponse) await exitResponse;
     if (exitFailure) {
       return { ok: false, status: 502, async json() {
-        const message = path.endsWith("lang=zh-hant") ? "無法啟用主機轉送，已還原" : "无法启用主机转发，已回滚";
-        return { ok: false, error: { code: "exit_node_failed", message } };
+        const message = path.endsWith("lang=en") ? "Host forwarding operation failed" :
+          path.endsWith("lang=zh-hant") ? "無法啟用主機轉送，已還原" : "无法启用主机转发，已回滚";
+        return { ok: false, error: { code: "exit_node_failed", message, rollback: exitRollback } };
       } };
     }
     exitAdvertised = input.enabled;
@@ -413,6 +417,33 @@ elements.get("exitNodeToggle").checked = true;
 await elements.get("exitNodeToggle").emit("change");
 assert.ok(apiRequests.some((path) => path.endsWith("/exit-node?lang=zh-hant")));
 assert.ok(elements.get("toastRegion").children.some((item) => item.textContent.includes("已還原")));
+
+for (const [rollback, expectedMessage] of [
+  ["complete", "無法變更出口節點。已還原操作前的設定。"],
+  ["incomplete", "無法變更出口節點，且部分設定未能還原。請重新整理狀態，再試著關閉出口節點。"],
+  [undefined, "無法變更出口節點。請確認目前狀態後再試。"]
+]) {
+  languageSelect.value = "en";
+  await languageSelect.emit("change");
+  let respond;
+  exitResponse = new Promise((resolve) => { respond = resolve; });
+  exitRollback = rollback;
+  const previousRequests = exitRequests.length;
+  const toggle = elements.get("exitNodeToggle");
+  toggle.checked = true;
+  const pending = toggle.emit("change");
+  assert.equal(apiRequests.at(-1), "./api/exit-node?lang=en");
+  settingsLanguageSelect.value = "zh-hant";
+  await settingsLanguageSelect.emit("change");
+  assert.equal(toggle.disabled, true, "switching languages must keep a pending exit node mutation locked");
+  respond();
+  await pending;
+  assert.equal(elements.get("toastRegion").children.at(-1).textContent, expectedMessage);
+  assert.equal(exitRequests.length, previousRequests + 1, "switching languages must not repeat the mutation");
+  assert.equal(toggle.checked, false);
+  assert.equal(toggle.disabled, false);
+}
+exitResponse = undefined;
 exitFailure = false;
 
 loggedIn = false;

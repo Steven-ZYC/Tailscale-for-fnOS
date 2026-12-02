@@ -76,9 +76,11 @@ async function request(path, options = {}) {
     throw Object.assign(new Error(t("badResponse", { status: response.status })), { locale });
   }
   if (!response.ok || !payload?.ok) {
-    const error = new Error(payload?.error?.message || t("requestFailed", { status: response.status }));
-    error.locale = payload?.error?.message ? requestLocale : locale;
-    throw error;
+    const failure = payload?.error;
+    throw Object.assign(new Error(failure?.message || t("requestFailed", { status: response.status })), {
+      locale: failure?.message ? requestLocale : locale,
+      rollback: failure?.rollback
+    });
   }
   return payload.data;
 }
@@ -642,7 +644,10 @@ async function toggleExitNode() {
     toast(result.enabled ? t("exitEnabled") : t("exitDisabled"), "success");
     if (result.warnings?.length) toast(result.warnings.join("\n"));
   } catch (error) {
-    toast(error.message, "error");
+    // The server rendered details in the language used when the operation started.
+    const key = error.rollback === "complete" ? "exitFailureRestored" :
+      error.rollback === "incomplete" ? "exitFailureRestoreIncomplete" : "exitFailure";
+    toast(error.locale === locale ? error.message : t(key), "error");
   } finally {
     appState.exitNodeBusy = false;
     elements.exitNodeToggle.setAttribute("aria-busy", "false");

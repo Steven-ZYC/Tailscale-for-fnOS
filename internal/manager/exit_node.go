@@ -223,6 +223,15 @@ func (s *Server) releaseForwarding(ctx context.Context, journal *forwardingJourn
 	return warnings
 }
 
+type exitNodeRollbackError struct {
+	error
+	state string
+}
+
+func (e *exitNodeRollbackError) Unwrap() error {
+	return e.error
+}
+
 func (s *Server) setExitNode(ctx context.Context, enabled bool) ([]string, error) {
 	unlock, err := s.lockNetworkMutation(ctx)
 	if err != nil {
@@ -319,9 +328,15 @@ func (s *Server) setExitNode(ctx context.Context, enabled bool) ([]string, error
 			}
 		}
 		if len(failures) > 0 {
-			return nil, fmt.Errorf(localize(ctx, msgRollbackIncomplete), cause, strings.Join(failures, " / "))
+			return nil, &exitNodeRollbackError{
+				error: fmt.Errorf(localize(ctx, msgRollbackIncomplete), cause, strings.Join(failures, " / ")),
+				state: "incomplete",
+			}
 		}
-		return nil, fmt.Errorf(localize(ctx, msgRollbackComplete), cause)
+		return nil, &exitNodeRollbackError{
+			error: fmt.Errorf(localize(ctx, msgRollbackComplete), cause),
+			state: "complete",
+		}
 	}
 	warnings, err := s.prepareForwarding(ctx, &journal)
 	if err != nil {
